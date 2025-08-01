@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Breaks</title>
+<style>
+  body {
+    font-family: Arial, sans-serif;
+    background: #f0f4f8;
+    color: #333;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 100vh;
+  }
+  h1 {
+    color: #2c3e50;
+  }
+  #controls {
+    width: 90%;
+    max-width: 900px;
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 10px;
+    gap: 10px;
+    align-items: center;
+  }
+  #globalShiftSelect {
+    padding: 6px 10px;
+    font-size: 1em;
+    border-radius: 4px;
+    border: 1px solid #ccc;
+  }
+  #addRowBtn, #resetBtn {
+    background-color: #27ae60;
+    border: none;
+    color: white;
+    border-radius: 4px;
+    cursor: pointer;
+    padding: 6px 10px;
+    font-weight: 600;
+    transition: background-color 0.2s ease;
+  }
+  #addRowBtn:hover, #resetBtn:hover {
+    background-color: #1e8449;
+  }
+  table {
+    width: 90%;
+    border-collapse: collapse;
+    margin: 20px 0;
+    box-shadow: 0 0 10px rgba(0,0,0,0.1);
+    background: #fff;
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  th, td {
+    border-bottom: 1px solid #ddd;
+    padding: 12px 15px;
+    text-align: center;
+    vertical-align: middle;
+  }
+  th {
+    background-color: #3498db;
+    color: white;
+    font-weight: bold;
+    user-select: none;
+  }
+  td[contenteditable="true"] {
+    background-color: #eef6fc;
+    cursor: text;
+    border-radius: 4px;
+  }
+  select, input[type="number"] {
+    padding: 6px 8px;
+    border-radius: 4px;
+    border: 1px solid #ccc;
+    width: 60px;
+    text-align: center;
+  }
+  input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    cursor: pointer;
+  }
+  button {
+    margin: 2px 3px;
+    padding: 6px 10px;
+    border: none;
+    background-color: #3498db;
+    color: white;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: background-color 0.2s ease;
+    font-weight: 600;
+    user-select: none;
+    font-size: 0.9em;
+  }
+  button:hover {
+    background-color: #2980b9;
+  }
+  .removeBtn {
+    background-color: #e74c3c;
+  }
+  .removeBtn:hover {
+    background-color: #c0392b;
+  }
+  .stopBtn {
+    background-color: #f39c12;
+  }
+  .stopBtn:hover {
+    background-color: #d68910;
+  }
+  .deductBtn {
+    background-color: #8e44ad;
+  }
+  .deductBtn:hover {
+    background-color: #732d91;
+  }
+  .countdown {
+    background-color: #ccc;
+    color: #222;
+    font-weight: bold;
+    border-radius: 4px;
+    min-width: 70px;
+    display: inline-block;
+    padding: 6px 10px;
+    font-size: 1.3em;
+    user-select: none;
+    text-align: center;
+  }
+  #logPanel {
+    width: 90%;
+    max-width: 900px;
+    max-height: 200px;
+    overflow-y: auto;
+    background: #fff;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    padding: 10px;
+    font-family: monospace;
+    font-size: 0.9em;
+    color: #444;
+    box-shadow: 0 0 8px rgba(0,0,0,0.05);
+    margin-top: 20px;
+  }
+  #logPanel h2 {
+    margin-top: 0;
+    color: #2c3e50;
+  }
+  #logList {
+    list-style: none;
+    padding-left: 0;
+    margin: 0;
+  }
+  #logList li {
+    padding: 2px 0;
+    border-bottom: 1px solid #eee;
+  }
+</style>
+</head>
+<body>
+
+<h1>Breaks</h1>
+
+<div id="controls">
+  <label>
+    Global Shift:
+    <select id="globalShiftSelect">
+      <option value="Day">Day</option>
+      <option value="Night">Night</option>
+    </select>
+  </label>
+  <button id="addRowBtn">Add Row</button>
+  <button id="resetBtn">Reset Page</button>
+</div>
+
+<table id="timeTable">
+  <thead>
+    <tr>
+      <th>Name</th>
+      <th>Long Shift</th>
+      <th>Current Countdown</th>
+      <th>Time (min)</th>
+      <th>Deduct Time (min)</th>
+      <th>Breaks</th>
+    </tr>
+  </thead>
+  <tbody id="tableBody">
+    <!-- rows added dynamically -->
+  </tbody>
+</table>
+
+<div id="logPanel">
+  <h2>Activity Log</h2>
+  <ul id="logList"></ul>
+</div>
+
+<script>
+  // Base max limits per global shift
+  const baseMaxLimits = {
+    "Day": 50,
+    "Night": 75,
+  };
+
+  // Override max if long shift is checked
+  const LONG_SHIFT_MAX = 100;
+
+  const logList = document.getElementById('logList');
+  const tableBody = document.getElementById('tableBody');
+  const globalShiftSelect = document.getElementById('globalShiftSelect');
+
+  function addLog(message) {
+    const now = new Date();
+    const time = now.toLocaleTimeString();
+    const li = document.createElement('li');
+    li.textContent = `[${time}] ${message}`;
+    logList.prepend(li);
+  }
+
+  function formatTime(secs) {
+    const min = Math.floor(secs / 60);
+    const sec = secs % 60;
+    return `${min}:${sec.toString().padStart(2, "0")}`;
+  }
+
+  // Compute max allowed time for a row based on global shift and long shift checkbox
+  function getMaxAllowed(row) {
+    const longShiftChecked = row.querySelector(".longShiftCheckbox").checked;
+    if (longShiftChecked) {
+      return LONG_SHIFT_MAX;
+    } else {
+      const globalShift = globalShiftSelect.value;
+      return baseMaxLimits[globalShift] || 50;
+    }
+  }
+
+  function startTimer(button, minutes) {
+    const row = button.closest("tr");
+    const countdownCell = row.querySelector(".countdown");
+    const totalCell = row.querySelector(".total");
+    const maxAllowed = getMaxAllowed(row);
+
+    let currentTotal = parseInt(totalCell.textContent) || 0;
+
+    if (currentTotal + minutes > maxAllowed) {
+      alert(`Cannot add ${minutes} minutes. Max total time for this shift is ${maxAllowed} minutes.`);
+      return;
+    }
+
+    // Update total time immediately
+    totalCell.textContent = currentTotal + minutes;
+
+    let timeLeft = minutes * 60;
+
+    countdownCell.textContent = formatTime(timeLeft);
+    countdownCell.style.backgroundColor = "#27ae60"; // green - timer running
+    countdownCell.style.color = "white";
+
+    if (row.timer) clearInterval(row.timer);
+
+    row.timer = setInterval(() => {
+      timeLeft--;
+      countdownCell.textContent = formatTime(timeLeft);
+      if (timeLeft <= 0) {
+        clearInterval(row.timer);
+        row.timer = null;
+        countdownCell.textContent = "--";
+        countdownCell.style.backgroundColor = "#ccc"; // gray - timer stopped
+        countdownCell.style.color = "#222";
+        addLog(`Timer ended for "${row.querySelector('td').textContent.trim()}"`);
+      }
+    }, 1000);
+
+    addLog(`Started timer for "${row.querySelector('td').textContent.trim()}" for ${minutes} minutes`);
+  }
+
+  function stopTimer(button) {
+    const row = button.closest("tr");
+    const countdownCell = row.querySelector(".countdown");
+    if (row.timer) {
+      clearInterval(row.timer);
+      row.timer = null;
+      countdownCell.textContent = "--";
+      countdownCell.style.backgroundColor = "#ccc";
+      countdownCell.style.color = "#222";
+      addLog(`Stopped timer for "${row.querySelector('td').textContent.trim()}"`);
+    } else {
+      alert("No active timer to stop.");
+    }
+  }
+
+  function deductTime(button) {
+    const row = button.closest("tr");
+    const input = row.querySelector(".deductInput");
+    const totalCell = row.querySelector(".total");
+
+    let deductVal = parseInt(input.value);
+    if (isNaN(deductVal) || deductVal <= 0) {
+      alert("Please enter a positive number to deduct.");
+      return;
+    }
+
+    let currentTotal = parseInt(totalCell.textContent) || 0;
+    if (deductVal > currentTotal) {
+      alert(`You cannot deduct more than the current total (${currentTotal} minutes).`);
+      return;
+    }
+
+    let newTotal = currentTotal - deductVal;
+    totalCell.textContent = newTotal;
+
+    if (row.timer) {
+      clearInterval(row.timer);
+      row.timer = null;
+      const countdownCell = row.querySelector(".countdown");
+      countdownCell.textContent = "--";
+      countdownCell.style.backgroundColor = "#ccc";
+      countdownCell.style.color = "#222";
+      addLog(`Timer stopped due to deduction for "${row.querySelector('td').textContent.trim()}"`);
+    }
+
+    addLog(`Deducted ${deductVal} minutes from "${row.querySelector('td').textContent.trim()}". New total: ${newTotal}`);
+
+    input.value = "";
+  }
+
+  function removeRow(button) {
+    const row = button.closest("tr");
+    const name = row.querySelector('td').textContent.trim();
+    if (row.timer) {
+      clearInterval(row.timer);
+      row.timer = null;
+    }
+    row.remove();
+    addLog(`Removed row for "${name}"`);
+  }
+
+  function onGlobalShiftChange() {
+    addLog(`Global shift changed to "${globalShiftSelect.value}"`);
+    // Stop all timers on shift change, since max limits change
+    [...tableBody.rows].forEach(row => {
+      if (row.timer) {
+        clearInterval(row.timer);
+        row.timer = null;
+        const countdownCell = row.querySelector(".countdown");
+        countdownCell.textContent = "--";
+        countdownCell.style.backgroundColor = "#ccc";
+        countdownCell.style.color = "#222";
+        addLog(`Timer stopped due to global shift change for "${row.querySelector('td').textContent.trim()}"`);
+      }
+    });
+  }
+
+  function onLongShiftToggle(event) {
+    const row = event.target.closest("tr");
+    addLog(`Long Shift for "${row.querySelector('td').textContent.trim()}" set to ${event.target.checked}`);
+    // Stop timer if running, because max limit changed
+    if (row.timer) {
+      clearInterval(row.timer);
+      row.timer = null;
+      const countdownCell = row.querySelector(".countdown");
+      countdownCell.textContent = "--";
+      countdownCell.style.backgroundColor = "#ccc";
+      countdownCell.style.color = "#222";
+      addLog(`Timer stopped due to Long Shift toggle for "${row.querySelector('td').textContent.trim()}"`);
+    }
+  }
+
+  function addRow(name = "New User") {
+    const newRow = document.createElement("tr");
+    newRow.setAttribute("draggable", "true");
+    newRow.innerHTML = `
+      <td contenteditable="true">${name}</td>
+      <td>
+        <input type="checkbox" class="longShiftCheckbox" />
+      </td>
+      <td class="countdown">--</td>
+      <td class="total">0</td>
+      <td>
+        <input type="number" class="deductInput" min="1" placeholder="min" />
+        <button class="deductBtn" onclick="deductTime(this)">Deduct</button>
+      </td>
+      <td>
+        <button onclick="startTimer(this, 5)">5</button>
+        <button onclick="startTimer(this, 10)">10</button>
+        <button onclick="startTimer(this, 15)">15</button>
+        <button onclick="startTimer(this, 30)">30</button>
+        <button onclick="startTimer(this, 45)">45</button>
+        <button onclick="startTimer(this, 60)">60</button>
+        <button class="stopBtn" onclick="stopTimer(this)">Stop</button>
+        <button class="removeBtn" onclick="removeRow(this)">Remove</button>
+      </td>
+    `;
+    tableBody.appendChild(newRow);
+
+    // Attach event listener to Long Shift checkbox
+    const longShiftCheckbox = newRow.querySelector(".longShiftCheckbox");
+    longShiftCheckbox.addEventListener("change", onLongShiftToggle);
+
+    addLog("Added new row");
+  }
+
+  document.getElementById("addRowBtn").addEventListener("click", () => addRow());
+
+  document.getElementById("resetBtn").addEventListener("click", () => {
+    // Stop all timers before clearing
+    [...tableBody.rows].forEach(row => {
+      if (row.timer) {
+        clearInterval(row.timer);
+        row.timer = null;
+      }
+    });
+
+    tableBody.innerHTML = "";
+    logList.innerHTML = "";
+    addLog("All data reset. Table cleared.");
+  });
+
+  globalShiftSelect.addEventListener("change", onGlobalShiftChange);
+
+  // Uncomment to add initial row automatically
+  // addRow();
+
+</script>
+
+</body>
+</html>
